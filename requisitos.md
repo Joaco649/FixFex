@@ -1,0 +1,10 @@
+sympy
+scipy
+lark
+antlr4-python3-runtime==4.11
+symengine
+numpy
+matplotlib
+colorama
+rich
+pandas
