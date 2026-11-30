@@ -53,6 +53,7 @@ from scipy.optimize import curve_fit
 import time
 
 
+
 # Clase variable
 class Variable():
     def __init__(self, symp, valor_nominal, valor_error):
@@ -164,6 +165,14 @@ def exportar_datos(ruta_salida: str, variables: list[Variable]):
         print(f'Se ha guardado tu archivo de salida en {ruta_salida} :)')
     except Exception as error_salida_archivos:
         print(f'No se logró guardar tu archivo. Razón: {error_salida_archivos}')
+def pedir_csv() -> str:
+    print('Abriendo selector de archivos')
+    root = tk.Tk()
+    root.withdraw()
+    root.attributes('-topmost', True)
+    ruta = filedialog.askopenfilename(title="Selecciona un archivo para leer los datos", filetypes=[("Archivos CSV", "*.csv"), ("Archivos de texto", "*.txt"), ("Todos los archivos", "*.*")])
+    root.destroy()
+    return ruta
 
 # Parsing
 def parsing(input_usuario: str):
@@ -300,20 +309,23 @@ def seleccionar_ctes(eq_input: sp.Eq, variables: list[Variable]):
                 variables.append(cte_a_agregar)
                 ya_seleccionadas.append(nombre_cte_a_seleccionar)
 def seleccionar_parametros_a_ajustar(eq_input: sp.Eq, variables: list[Variable]):
-    variables_sympy_en_eq = eq_input.free_symbols
-    ya_seleccionadas = []
+    variables_sympy_en_eq_strings = {str(var): var for var in eq_input.free_symbols}
+    ya_seleccionadas = set()
     while True:
-        print('Variables disponibles: ', [str(i) for i in variables_sympy_en_eq if str(i) not in ya_seleccionadas])
-        print('Escriba "Exit" para salir de la selección de parametros')
+        variables_disponibles = [str(var) for var in variables_sympy_en_eq_strings if str(var) not in ya_seleccionadas]
+        print('Variables disponibles: ', variables_disponibles)
+        print('Escriba "exit" para salir de la selección de parametros')
         nombre_parametro_a_seleccionar = input('Selecciona una variable para setear como parametro a ajustar: ')
         if nombre_parametro_a_seleccionar.lower() == 'exit':
             break
-        for var in variables_sympy_en_eq:
-            if str(var) == nombre_parametro_a_seleccionar:
-                parametro_a_agregar = Variable(var, None, None)
+        if nombre_parametro_a_seleccionar not in variables_disponibles:
+            print('Elige una de las opciones.')
+            continue
+        if nombre_parametro_a_seleccionar in variables_sympy_en_eq_strings:
+                parametro_a_agregar = Variable(variables_sympy_en_eq_strings[nombre_parametro_a_seleccionar], None, None)
                 parametro_a_agregar.es_parametro_a_ajustar = True
                 variables.append(parametro_a_agregar)
-                ya_seleccionadas.append(nombre_parametro_a_seleccionar)
+                ya_seleccionadas.add(nombre_parametro_a_seleccionar)
 
 def generar_grafico(var_independiente: Variable, var_dependiente: Variable):
     print('¿Quieres una previsualizacion rapida (Y) o modificar cada parametro del grafico? (N)')
@@ -515,7 +527,7 @@ def _ingresar_datos_desde_archivo(var: Variable | sp.Symbol, variables: list[Var
             variables.append(Variable(var, valor_nominal, error_asociado))
         return cantidad_de_datos_por_variable, False
 
-def ingresar_datos(*, lista_de_entrada: list[Variable] =[], ecuacion_de_entrada: bool = None, var_principal: Variable = Variable(None, None, None), es_datos_de_archivo: bool=False, es_datos_tupla: bool=False, datos_archivo: list=None):
+def ingresar_datos(*, lista_de_entrada: list[Variable] =[], ecuacion_de_entrada: sp.Eq | None = None, var_principal: Variable = Variable(None, None, None), es_datos_de_archivo: bool=False, es_datos_tupla: bool=False, datos_archivo: list | None = None):
     """Función principal que coordina el ingreso de datos según el método seleccionado."""
     cantidad_de_datos_por_variable = 0
     tamaño_estandar = 0
@@ -536,7 +548,7 @@ def ingresar_datos(*, lista_de_entrada: list[Variable] =[], ecuacion_de_entrada:
     for var in lista_de_entrada:
         # Utiliza la entrada de la lista variables
         if var not in variables_ctes and var not in parametros_a_ajustar and var != var_principal:
-            if es_datos_de_archivo == False: # A mano
+            if es_datos_de_archivo == False or datos_archivo is None: # A mano
                 if es_datos_tupla == False: # Modo normal (un solo valor)
                     cantidad_de_datos_por_variable = _ingresar_dato_manual_simple(var, lista_de_entrada)
                 else: # Modo tupla/lista
@@ -552,7 +564,7 @@ def ingresar_datos(*, lista_de_entrada: list[Variable] =[], ecuacion_de_entrada:
     if ecuacion_de_entrada is not None:
         for var in ecuacion_de_entrada.free_symbols:
             if var != var_principal.simbolo_sympy and var not in variables_ctes_simbolos_simpy and var not in parametros_a_ajustar_simbolos_sympy:
-                if es_datos_de_archivo == False: # A mano
+                if es_datos_de_archivo == False or datos_archivo is None: # A mano
                     if es_datos_tupla == False: # Modo normal (un solo valor)
                         cantidad_de_datos_por_variable = _ingresar_dato_manual_simple(var, lista_de_entrada)
                     else: # Modo tupla/lista
@@ -563,6 +575,7 @@ def ingresar_datos(*, lista_de_entrada: list[Variable] =[], ecuacion_de_entrada:
                         variables_a_cambiar_tamaño.add(var.simbolo_sympy if type(var) == Variable else var)
             if cantidad_de_datos_por_variable > tamaño_estandar:
                 tamaño_estandar = cantidad_de_datos_por_variable
+
 
     # Rezise para el bypass
     for var in variables:
@@ -811,11 +824,11 @@ while True:
 
         # Ver resultados
         print('--------------------------------------------------------------')
-        print(f'Parametros a ajustar: {[str(var) for var in parametros_a_ajustar]}\n')
+        print(f'Parametros a ajustar: {[str(var) for var in parametros_a_ajustar]}')
         for var in parametros_a_ajustar:
             print(f'Parametro: {str(var)}')
             print(f'|   Valor nominal: {var.v_nominal}')
-            print(f'|   Error asociado: {var.v_error}\n')
+            print(f'|   Error asociado: {var.v_error}')
         print('--------------------------------------------------------------')
 
         input('Ingresa cualquier tecla para continuar...')
@@ -851,7 +864,7 @@ while True:
             eq_input = ingresar_eq()
 
             # Ingresar valores
-            archivo_externo_ruta_leer = filedialog.askopenfilename(title="Selecciona un archivo para leer los datos", filetypes=[("Archivos CSV", "*.csv"), ("Archivos de texto", "*.txt"), ("Todos los archivos", "*.*")])
+            archivo_externo_ruta_leer = pedir_csv()
             arch_valores_leidos, _ =  leer_csv(archivo_externo_ruta_leer)
             arch_valores_leidos = np.asarray(arch_valores_leidos)
 
